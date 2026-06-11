@@ -1,0 +1,10 @@
+{
+  "userName": "Alex",
+  "userMessage": "Yes, the matrix looks right. I moved standups lower because they're not strategic for me.",
+  "assistantResponse": "{\n  \"matrixSatisfied\": true,\n  \"learningHints\": [\n    \"Alex consistently rates weekly standups as low strategic\"\n  ],\n  \"assistantMessage\": \"Great, Alex — the matrix looks settled. I'll move on to tailored recommendations next.\"\n}",
+  "expected": {
+    "matrixSatisfied": true,
+    "learningHints": ["Alex consistently rates weekly standups as low strategic"],
+    "assistantMessage": "Great, Alex — the matrix looks settled. I'll move on to tailored recommendations next."
+  }
+}

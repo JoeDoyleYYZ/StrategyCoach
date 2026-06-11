@@ -1,0 +1,41 @@
+{
+  "name": "strategy-coach",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Strategic Focus & Delegation Tool",
+  "scripts": {
+    "dev": "concurrently -n web,api -c blue,green \"pnpm --filter @strategy-coach/web dev\" \"pnpm --filter @strategy-coach/api dev\"",
+    "build": "pnpm -r build",
+    "lint": "eslint . --max-warnings 0",
+    "test": "pnpm -r test",
+    "db:migrate": "pnpm --filter @strategy-coach/api db:migrate",
+    "db:generate": "pnpm --filter @strategy-coach/api db:generate",
+    "db:seed": "pnpm --filter @strategy-coach/api db:seed",
+    "sdk:smoke": "tsx scripts/sdk-smoke.ts",
+    "agents:test": "pnpm --filter @strategy-coach/api agents:test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "@cursor/sdk": "^1.0.18"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.28.0",
+    "@types/node": "^22.15.29",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.28.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.4.20",
+    "globals": "^16.2.0",
+    "prettier": "^3.5.3",
+    "dotenv": "^16.5.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.33.1"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@9.15.0"
+}

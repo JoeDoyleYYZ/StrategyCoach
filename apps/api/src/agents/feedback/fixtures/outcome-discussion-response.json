@@ -1,0 +1,22 @@
+{
+  "userName": "Alex",
+  "userMessage": "I offloaded the standup facilitation and ignored the automation suggestion for now.",
+  "recommendations": [
+    {
+      "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      "assessmentId": "11111111-1111-4111-8111-111111111111",
+      "taskId": "22222222-2222-4222-8222-222222222221",
+      "type": "delegate",
+      "body": "Alex, delegate weekly standup facilitation to a team lead."
+    },
+    {
+      "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+      "assessmentId": "11111111-1111-4111-8111-111111111111",
+      "taskId": "22222222-2222-4222-8222-222222222222",
+      "type": "automate",
+      "body": "Alex, automate status report collection with a form."
+    }
+  ],
+  "assistantResponse": "{\n  \"outcomes\": [\n    {\n      \"recommendationId\": \"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1\",\n      \"status\": \"offloaded\",\n      \"notes\": \"Delegated to team lead\"\n    },\n    {\n      \"recommendationId\": \"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2\",\n      \"status\": \"ignored\"\n    }\n  ],\n  \"learningHints\": [\n    \"Alex prefers delegating standups over automating status reports\"\n  ],\n  \"outcomesComplete\": true,\n  \"assistantMessage\": \"Thanks, Alex — I've noted those outcomes. That wraps up this quarter's feedback loop.\"\n}",
+  "expectedOutcomeCount": 2
+}

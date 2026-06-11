@@ -1,0 +1,10 @@
+{
+  "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "title": "Quarterly planning review",
+  "description": "Prepare and present Q2 priorities to leadership",
+  "source": "manual",
+  "horizon": "long",
+  "strategicness": 0.85,
+  "relevance": 0.9,
+  "notes": "High visibility with exec team"
+}

@@ -1,0 +1,34 @@
+{
+  "id": "e5f6a7b8-c9d0-1234-ef01-345678901234",
+  "userId": "12345678-1234-1234-1234-123456789abc",
+  "quarterLabel": "2026-Q2",
+  "status": "IN_PROGRESS",
+  "currentPhase": "TASK_SCORING",
+  "agentId": "agent-smoke-001",
+  "context": {
+    "userName": "Sarah",
+    "role": "Engineering Director",
+    "seniorityLevel": "director",
+    "quarterlyPriorities": [
+      "Ship platform migration",
+      "Reduce operational toil by 30%"
+    ]
+  },
+  "tasks": [
+    {
+      "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "title": "Quarterly planning review",
+      "source": "manual",
+      "horizon": "long",
+      "strategicness": 0.85,
+      "relevance": 0.9
+    }
+  ],
+  "candidateActivities": [
+    {
+      "id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+      "title": "Weekly standup",
+      "source": "manual"
+    }
+  ]
+}

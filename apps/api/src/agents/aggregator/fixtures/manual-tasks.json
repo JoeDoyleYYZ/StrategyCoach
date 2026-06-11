@@ -1,0 +1,17 @@
+[
+  {
+    "id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+    "title": "Weekly standup",
+    "description": "Recurring team sync"
+  },
+  {
+    "id": "c3d4e5f6-a7b8-9012-cdef-123456789012",
+    "title": "Quarterly planning review",
+    "notes": "Cross-functional alignment"
+  },
+  {
+    "id": "d4e5f6a7-b8c9-0123-def0-234567890123",
+    "title": "Code review backlog",
+    "description": ""
+  }
+]

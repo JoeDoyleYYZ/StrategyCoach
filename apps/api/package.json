@@ -1,0 +1,38 @@
+{
+  "name": "@strategy-coach/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:seed": "tsx scripts/seed-pilot-data.ts",
+    "test": "vitest run --passWithNoTests",
+    "agents:test": "vitest run src/agents/coaching src/agents/graphing"
+  },
+  "dependencies": {
+    "@cursor/sdk": "^1.0.18",
+    "@fastify/cors": "^11.0.1",
+    "@fastify/rate-limit": "^10.3.0",
+    "@fastify/websocket": "^11.2.0",
+    "@strategy-coach/agent-prompts": "workspace:*",
+    "@strategy-coach/shared": "workspace:*",
+    "dotenv": "^16.5.0",
+    "drizzle-orm": "^0.44.2",
+    "fastify": "^5.3.3",
+    "postgres": "^3.4.7",
+    "zod": "^3.25.51"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.29",
+    "@types/supertest": "^6.0.3",
+    "drizzle-kit": "^0.31.1",
+    "supertest": "^7.1.1",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.1"
+  }
+}

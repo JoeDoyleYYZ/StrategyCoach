@@ -1,0 +1,89 @@
+{
+  "scenario": "ic-engineer-matrix",
+  "description": "Graphing agent validates 10 scored IC engineer tasks into MatrixPayload",
+  "userName": "Alex",
+  "tasks": [
+    {
+      "id": "11111111-1111-4111-8111-111111111101",
+      "title": "API v2 endpoint migration",
+      "source": "manual",
+      "horizon": "long",
+      "strategicness": 0.92,
+      "relevance": 0.88
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111102",
+      "title": "On-call rotation",
+      "source": "manual",
+      "horizon": "short",
+      "strategicness": 0.35,
+      "relevance": 0.55
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111103",
+      "title": "Weekly standup facilitation",
+      "source": "manual",
+      "horizon": "short",
+      "strategicness": 0.2,
+      "relevance": 0.25
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111104",
+      "title": "RFC for caching layer",
+      "source": "manual",
+      "horizon": "medium",
+      "strategicness": 0.85,
+      "relevance": 0.9
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111105",
+      "title": "Code reviews",
+      "source": "manual",
+      "horizon": "short",
+      "strategicness": 0.45,
+      "relevance": 0.4
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111106",
+      "title": "Mentoring sessions",
+      "source": "manual",
+      "horizon": "medium",
+      "strategicness": 0.55,
+      "relevance": 0.75
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111107",
+      "title": "Fix flaky CI tests",
+      "source": "manual",
+      "horizon": "medium",
+      "strategicness": 0.7,
+      "relevance": 0.65
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111108",
+      "title": "Quarterly planning doc",
+      "source": "manual",
+      "horizon": "long",
+      "strategicness": 0.8,
+      "relevance": 0.85
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111109",
+      "title": "Stakeholder sync",
+      "source": "manual",
+      "horizon": "medium",
+      "strategicness": 0.6,
+      "relevance": 0.7
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111110",
+      "title": "Auth service tech debt cleanup",
+      "source": "manual",
+      "horizon": "long",
+      "strategicness": 0.75,
+      "relevance": 0.8
+    }
+  ],
+  "assistantResponse": "Alex, your highest-impact work clusters in the upper-right — API v2 and the caching RFC are clearly protect-and-focus items. Standups and code reviews sit lower, which matches delegating operational glue.\n\n```json\n{\"tasks\": [{\"id\": \"11111111-1111-4111-8111-111111111101\", \"title\": \"API v2 endpoint migration\", \"source\": \"manual\", \"horizon\": \"long\", \"strategicness\": 0.92, \"relevance\": 0.88}, {\"id\": \"11111111-1111-4111-8111-111111111102\", \"title\": \"On-call rotation\", \"source\": \"manual\", \"horizon\": \"short\", \"strategicness\": 0.35, \"relevance\": 0.55}, {\"id\": \"11111111-1111-4111-8111-111111111103\", \"title\": \"Weekly standup facilitation\", \"source\": \"manual\", \"horizon\": \"short\", \"strategicness\": 0.2, \"relevance\": 0.25}, {\"id\": \"11111111-1111-4111-8111-111111111104\", \"title\": \"RFC for caching layer\", \"source\": \"manual\", \"horizon\": \"medium\", \"strategicness\": 0.85, \"relevance\": 0.9}, {\"id\": \"11111111-1111-4111-8111-111111111105\", \"title\": \"Code reviews\", \"source\": \"manual\", \"horizon\": \"short\", \"strategicness\": 0.45, \"relevance\": 0.4}, {\"id\": \"11111111-1111-4111-8111-111111111106\", \"title\": \"Mentoring sessions\", \"source\": \"manual\", \"horizon\": \"medium\", \"strategicness\": 0.55, \"relevance\": 0.75}, {\"id\": \"11111111-1111-4111-8111-111111111107\", \"title\": \"Fix flaky CI tests\", \"source\": \"manual\", \"horizon\": \"medium\", \"strategicness\": 0.7, \"relevance\": 0.65}, {\"id\": \"11111111-1111-4111-8111-111111111108\", \"title\": \"Quarterly planning doc\", \"source\": \"manual\", \"horizon\": \"long\", \"strategicness\": 0.8, \"relevance\": 0.85}, {\"id\": \"11111111-1111-4111-8111-111111111109\", \"title\": \"Stakeholder sync\", \"source\": \"manual\", \"horizon\": \"medium\", \"strategicness\": 0.6, \"relevance\": 0.7}, {\"id\": \"11111111-1111-4111-8111-111111111110\", \"title\": \"Auth service tech debt cleanup\", \"source\": \"manual\", \"horizon\": \"long\", \"strategicness\": 0.75, \"relevance\": 0.8}]}\n```",
+  "expectedTaskCount": 10
+}
