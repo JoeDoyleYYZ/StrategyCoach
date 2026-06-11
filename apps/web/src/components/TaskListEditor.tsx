@@ -1,5 +1,5 @@
 import { FormEvent, useState } from "react";
-import type { TaskRecord } from "@strategy-coach/shared";
+import { HORIZON_COLORS, type TaskRecord } from "@strategy-coach/shared";
 import { api, ApiError } from "../api/client";
 
 interface TaskListEditorProps {
@@ -11,9 +11,19 @@ interface TaskListEditorProps {
 interface TaskDraft {
   title: string;
   description: string;
+  horizon: TaskRecord["horizon"];
 }
 
-const EMPTY_DRAFT: TaskDraft = { title: "", description: "" };
+const HORIZON_OPTIONS = Object.entries(HORIZON_COLORS).map(([value, { label }]) => ({
+  value: value as NonNullable<TaskRecord["horizon"]>,
+  label,
+}));
+
+const EMPTY_DRAFT: TaskDraft = {
+  title: "",
+  description: "",
+  horizon: undefined,
+};
 
 export function TaskListEditor({
   assessmentId,
@@ -28,7 +38,7 @@ export function TaskListEditor({
 
   async function handleAdd(e: FormEvent) {
     e.preventDefault();
-    if (!draft.title.trim()) return;
+    if (!draft.title.trim() || !draft.horizon) return;
 
     setBusy(true);
     setError(null);
@@ -37,6 +47,7 @@ export function TaskListEditor({
         title: draft.title.trim(),
         description: draft.description.trim() || undefined,
         source: "manual",
+        horizon: draft.horizon,
       });
       onTasksChange([...tasks, created]);
       setDraft(EMPTY_DRAFT);
@@ -52,16 +63,20 @@ export function TaskListEditor({
     setEditDraft({
       title: task.title,
       description: task.description ?? "",
+      horizon: task.horizon,
     });
   }
 
   async function saveEdit(taskId: string) {
+    if (!editDraft.horizon) return;
+
     setBusy(true);
     setError(null);
     try {
       const updated = await api.updateTask(assessmentId, taskId, {
         title: editDraft.title.trim(),
         description: editDraft.description.trim() || undefined,
+        horizon: editDraft.horizon,
       });
       onTasksChange(tasks.map((t) => (t.id === taskId ? updated : t)));
       setEditingId(null);
@@ -85,10 +100,17 @@ export function TaskListEditor({
     }
   }
 
+  function horizonLabel(horizon: TaskRecord["horizon"]): string {
+    if (!horizon) return "Not set";
+    return HORIZON_COLORS[horizon]?.label ?? horizon.replace("_", " ");
+  }
+
   return (
     <aside className="task-list-editor">
       <h2>Tasks</h2>
-      <p className="panel-lead">Add work items manually — they sync on save.</p>
+      <p className="panel-lead">
+        Add work items manually — include an expected timeframe for each task.
+      </p>
 
       {error && <p className="form-error">{error}</p>}
 
@@ -115,12 +137,33 @@ export function TaskListEditor({
                   placeholder="Description (optional)"
                   rows={2}
                 />
+                <label htmlFor={`edit-horizon-${task.id}`}>Expected timeframe</label>
+                <select
+                  id={`edit-horizon-${task.id}`}
+                  value={editDraft.horizon ?? ""}
+                  onChange={(e) =>
+                    setEditDraft((d) => ({
+                      ...d,
+                      horizon: e.target.value as NonNullable<TaskRecord["horizon"]>,
+                    }))
+                  }
+                  required
+                >
+                  <option value="" disabled>
+                    Select timeframe…
+                  </option>
+                  {HORIZON_OPTIONS.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
                 <div className="task-actions">
                   <button
                     type="button"
                     className="btn btn-sm btn-primary"
                     onClick={() => saveEdit(task.id)}
-                    disabled={busy || !editDraft.title.trim()}
+                    disabled={busy || !editDraft.title.trim() || !editDraft.horizon}
                   >
                     Save
                   </button>
@@ -137,9 +180,7 @@ export function TaskListEditor({
               <>
                 <strong>{task.title}</strong>
                 {task.description && <p>{task.description}</p>}
-                {task.horizon && (
-                  <span className="task-meta">Horizon: {task.horizon.replace("_", " ")}</span>
-                )}
+                <span className="task-meta">Timeframe: {horizonLabel(task.horizon)}</span>
                 <div className="task-actions">
                   <button
                     type="button"
@@ -177,10 +218,31 @@ export function TaskListEditor({
           placeholder="Description (optional)"
           rows={2}
         />
+        <label htmlFor="task-horizon">Expected timeframe</label>
+        <select
+          id="task-horizon"
+          value={draft.horizon ?? ""}
+          onChange={(e) =>
+            setDraft((d) => ({
+              ...d,
+              horizon: e.target.value as NonNullable<TaskRecord["horizon"]>,
+            }))
+          }
+          required
+        >
+          <option value="" disabled>
+            Select timeframe…
+          </option>
+          {HORIZON_OPTIONS.map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
         <button
           type="submit"
           className="btn btn-primary btn-block"
-          disabled={busy || !draft.title.trim()}
+          disabled={busy || !draft.title.trim() || !draft.horizon}
         >
           Add task
         </button>

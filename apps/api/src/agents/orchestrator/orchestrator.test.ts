@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AssessmentContext, TaskRecord } from "@strategy-coach/shared";
+import { NAME_CAPTURE_GREETING_MESSAGE } from "@strategy-coach/shared";
 import { OrchestratorRunner } from "./handlers.js";
 import type { Repositories } from "../../repositories/index.js";
 import type { CoachingRunner } from "../coaching/runner.js";
 import type { FeedbackRunner } from "../feedback/runner.js";
-import type { GraphingRunner } from "../graphing/runner.js";
 
 const assessmentId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const userId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -117,19 +117,89 @@ describe("OrchestratorRunner", () => {
       assessmentId,
       "IN_PROGRESS",
     );
+    expect(repos.chatMessages.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        assessmentId,
+        role: "assistant",
+        content: NAME_CAPTURE_GREETING_MESSAGE,
+        phase: "NAME_CAPTURE",
+      }),
+    );
+  });
+
+  it("advances NAME_CAPTURE after userName is persisted (reloads context before validate)", async () => {
+    let storedUserName: string | undefined;
+    const repos = createMockRepos({ phase: "NAME_CAPTURE" });
+    repos.assessments.getContext = vi.fn().mockImplementation(async () => ({
+      userName: storedUserName,
+      role: undefined,
+      seniorityLevel: undefined,
+      quarterlyPriorities: undefined,
+    }));
+
+    const mockCoachingRunner = {
+      runTurn: vi
+        .fn()
+        .mockImplementationOnce(async () => {
+          storedUserName = "Alex";
+          return {
+            assistantText: "Great to meet you, Alex!",
+            runId: "run-coaching-1",
+            agentId: "agent-123",
+            phaseComplete: true,
+            promptVersion: "0.1.0",
+            repaired: false,
+          };
+        })
+        .mockImplementationOnce(async () => ({
+          assistantText: "Alex, tell me about your role — what's your title and scope?",
+          runId: "run-coaching-2",
+          agentId: "agent-123",
+          phaseComplete: false,
+          promptVersion: "0.1.0",
+          repaired: false,
+        })),
+    } as unknown as CoachingRunner;
+
+    const runner = new OrchestratorRunner({
+      repos,
+      apiKey: "test-key",
+      coachingRunnerFactory: () => mockCoachingRunner,
+    });
+
+    const result = await runner.handleUserMessage({
+      assessmentId,
+      userId,
+      userMessage: "Alex",
+    });
+
+    expect(result.phase).toBe("ROLE_CAPTURE");
+    expect(result.phaseTransitioned).toBe(true);
+    expect(result.followUpAssistantText).toContain("role");
+    expect(mockCoachingRunner.runTurn).toHaveBeenCalledTimes(2);
   });
 
   it("delegates interview phases to CoachingRunner and advances phase", async () => {
     const repos = createMockRepos({ phase: "NAME_CAPTURE" });
     const mockCoachingRunner = {
-      runTurn: vi.fn().mockResolvedValue({
-        assistantText: "Nice to meet you, Alex!",
-        runId: "run-coaching-1",
-        agentId: "agent-123",
-        phaseComplete: true,
-        promptVersion: "0.1.0",
-        repaired: false,
-      }),
+      runTurn: vi
+        .fn()
+        .mockResolvedValueOnce({
+          assistantText: "Nice to meet you, Alex!",
+          runId: "run-coaching-1",
+          agentId: "agent-123",
+          phaseComplete: true,
+          promptVersion: "0.1.0",
+          repaired: false,
+        })
+        .mockResolvedValueOnce({
+          assistantText: "Alex, what is your current role?",
+          runId: "run-coaching-2",
+          agentId: "agent-123",
+          phaseComplete: false,
+          promptVersion: "0.1.0",
+          repaired: false,
+        }),
     } as unknown as CoachingRunner;
 
     const runner = new OrchestratorRunner({
@@ -150,7 +220,7 @@ describe("OrchestratorRunner", () => {
     expect(result.runId).toBe("run-coaching-1");
   });
 
-  it("runs graphing handoff after TASK_SCORING completes", async () => {
+  it("plots matrix after TASK_SCORING completes without LLM graphing", async () => {
     const repos = createMockRepos({ phase: "TASK_SCORING" });
     const mockCoachingRunner = {
       runTurn: vi.fn().mockResolvedValue({
@@ -163,27 +233,10 @@ describe("OrchestratorRunner", () => {
       }),
     } as unknown as CoachingRunner;
 
-    const mockGraphingRunner = {
-      run: vi.fn().mockResolvedValue({
-        matrix: {
-          tasks: [{ taskId: scoredTask.id, x: 0.2, y: 0.3, horizon: "short", label: "Standup" }],
-          axisLabels: { x: "Strategic-ness", y: "Relevance" },
-          legend: {},
-        },
-        validatedTasks: [scoredTask],
-        assistantText: "Matrix ready.",
-        runId: "run-graphing",
-        agentId: "agent-123",
-        promptVersion: "0.1.0",
-        repaired: false,
-      }),
-    } as unknown as GraphingRunner;
-
     const runner = new OrchestratorRunner({
       repos,
       apiKey: "test-key",
       coachingRunnerFactory: () => mockCoachingRunner,
-      graphingRunner: mockGraphingRunner,
     });
 
     const result = await runner.handleUserMessage({
@@ -192,9 +245,9 @@ describe("OrchestratorRunner", () => {
       userMessage: "done scoring",
     });
 
-    expect(mockGraphingRunner.run).toHaveBeenCalled();
     expect(result.phase).toBe("MATRIX_REVIEW");
     expect(result.matrix).toBeDefined();
+    expect(result.matrix?.tasks.length).toBeGreaterThan(0);
     expect(repos.tasks.updateMatrixCoords).toHaveBeenCalled();
   });
 

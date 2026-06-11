@@ -1,6 +1,10 @@
+import { mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Agent } from "@cursor/sdk";
 import {
   assertRunFinished,
+  AgentRunFailedError,
   withAgentRetry,
 } from "../agent-retry.js";
 import type { LlmClient, LlmSendInput, LlmSendResult } from "./types.js";
@@ -43,23 +47,36 @@ export class CursorLlmClient implements LlmClient {
   > {
     const agent = await withAgentRetry(() => this.getAgent());
     const prompt = composePrompt(input);
-    const run = await withAgentRetry(() => agent.send(prompt));
+    let run = await withAgentRetry(() => agent.send(prompt));
     let fullText = "";
 
-    for await (const event of run.stream()) {
-      if (event.type !== "assistant") {
-        continue;
-      }
-      for (const block of event.message.content) {
-        if (block.type === "text" && block.text) {
-          fullText += block.text;
-          yield { type: "token", text: block.text };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      fullText = "";
+      try {
+        for await (const event of run.stream()) {
+          if (event.type !== "assistant") {
+            continue;
+          }
+          for (const block of event.message.content) {
+            if (block.type === "text" && block.text) {
+              fullText += block.text;
+            }
+          }
         }
+
+        await run.wait();
+        assertRunFinished(run);
+        break;
+      } catch (error) {
+        if (attempt === 0 && error instanceof AgentRunFailedError) {
+          run = await withAgentRetry(() =>
+            agent.send(prompt, { local: { force: true } }),
+          );
+          continue;
+        }
+        throw error;
       }
     }
-
-    await run.wait();
-    assertRunFinished(run);
 
     yield {
       type: "done",
@@ -93,7 +110,7 @@ export class CursorLlmClient implements LlmClient {
           apiKey: this.options.apiKey,
           model: { id: "composer-2.5" },
           local: {
-            cwd: this.options.cwd ?? process.cwd(),
+            cwd: this.options.cwd ?? coachingWorkspaceCwd(),
             settingSources: [],
           },
         }),
@@ -104,7 +121,7 @@ export class CursorLlmClient implements LlmClient {
           apiKey: this.options.apiKey,
           model: { id: "composer-2.5" },
           local: {
-            cwd: this.options.cwd ?? process.cwd(),
+            cwd: this.options.cwd ?? coachingWorkspaceCwd(),
             settingSources: [],
           },
         }),
@@ -115,6 +132,12 @@ export class CursorLlmClient implements LlmClient {
 
     return this.agent;
   }
+}
+
+function coachingWorkspaceCwd(): string {
+  const dir = join(tmpdir(), "strategycoach-coaching");
+  mkdirSync(dir, { recursive: true });
+  return dir;
 }
 
 function composePrompt(input: LlmSendInput): string {
@@ -130,6 +153,7 @@ function composePrompt(input: LlmSendInput): string {
     input.systemPrompt,
     historyBlock ? `\n\nConversation so far:\n${historyBlock}` : "",
     `\n\nUSER: ${input.userMessage}`,
+    "\n\nIMPORTANT: You are a coaching interviewer only. Do not use tools, read files, search the codebase, or describe internal validation. Reply with a brief warm coaching message, then a ```json code block with the required structured output.",
   ]
     .filter(Boolean)
     .join("");

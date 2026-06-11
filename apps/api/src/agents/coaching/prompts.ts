@@ -7,7 +7,7 @@ import {
   coachingSystemPrompt,
   coachingTasksPhasePrompt,
 } from "@strategy-coach/agent-prompts";
-import type { AssessmentContext } from "@strategy-coach/shared";
+import type { AssessmentContext, TaskRecord } from "@strategy-coach/shared";
 import type { CoachingInterviewPhase } from "./types.js";
 
 export interface CoachingPromptContext {
@@ -16,6 +16,7 @@ export interface CoachingPromptContext {
   seniorityLevel?: string;
   quarterlyPriorities?: string[];
   learningContextBlock?: string;
+  tasks?: TaskRecord[];
 }
 
 const PHASE_PROMPT_LOADERS: Record<
@@ -29,6 +30,23 @@ const PHASE_PROMPT_LOADERS: Record<
   TASK_SCORING: coachingScoringPhasePrompt,
 };
 
+export function formatTaskInventory(tasks: TaskRecord[]): string {
+  if (tasks.length === 0) {
+    return "No tasks captured yet.";
+  }
+  return tasks
+    .map((task, index) => {
+      const horizon = task.horizon ? ` [${task.horizon.replace(/_/g, " ")}]` : "";
+      const detail = task.description ? ` — ${task.description}` : "";
+      const scores =
+        task.strategicness !== undefined && task.relevance !== undefined
+          ? ` (strategicness: ${task.strategicness}, relevance: ${task.relevance})`
+          : "";
+      return `${index + 1}. id=${task.id} | ${task.title}${horizon}${scores}${detail}`;
+    })
+    .join("\n");
+}
+
 export function injectPromptTemplate(
   template: string,
   vars: Record<string, string>,
@@ -40,12 +58,15 @@ export function contextToPromptVars(
   context: AssessmentContext | CoachingPromptContext,
 ): Record<string, string> {
   const priorities = context.quarterlyPriorities ?? [];
+  const tasks = "tasks" in context ? (context.tasks ?? []) : [];
   return {
     PROMPT_VERSION,
     userName: context.userName ?? "",
     role: context.role ?? "",
     seniorityLevel: context.seniorityLevel ?? "",
     quarterlyPriorities: priorities.length > 0 ? priorities.join("; ") : "",
+    taskInventory: formatTaskInventory(tasks),
+    taskCount: String(tasks.length),
   };
 }
 
@@ -75,7 +96,15 @@ export function buildCoachingRunPrompt(
 ): string {
   const system = buildCoachingSystemPrompt(context);
   const phasePrompt = buildCoachingPhasePrompt(phase, context);
-  return `${system}\n\n---\n\n${phasePrompt}`;
+  const blocks = [system, phasePrompt];
+
+  if (phase === "TASK_COLLECTION" || phase === "TASK_SCORING") {
+    blocks.push(
+      `## Current task inventory (${contextToPromptVars(context).taskCount} items)\n\n${contextToPromptVars(context).taskInventory}`,
+    );
+  }
+
+  return blocks.join("\n\n---\n\n");
 }
 
 export { PROMPT_VERSION };

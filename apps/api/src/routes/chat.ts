@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { WebSocket } from "@fastify/websocket";
 import { z } from "zod";
+import { isUserVisibleChatMessage } from "@strategy-coach/shared";
 import {
   AGENT_NOT_CONFIGURED_MESSAGE,
   isAgentConfigured,
@@ -24,6 +25,7 @@ type OutboundMessage =
       phase: string;
       status: string;
       agentId?: string;
+      agentAvailable: boolean;
       messages: Array<{
         id: string;
         role: string;
@@ -57,6 +59,28 @@ function rawMessageToString(raw: Buffer | ArrayBuffer | Buffer[]): string {
     return raw.toString("utf8");
   }
   return Buffer.from(new Uint8Array(raw)).toString("utf8");
+}
+
+function mapVisibleMessages(
+  messages: Array<{
+    id: string;
+    role: string;
+    content: string;
+    phase: string;
+    createdAt?: string;
+    metadata?: { promptVersion?: string; runId?: string };
+  }>,
+) {
+  return messages
+    .filter((message) => isUserVisibleChatMessage(message.role))
+    .map((message) => ({
+      id: message.id,
+      role: message.role,
+      content: message.content,
+      phase: message.phase,
+      createdAt: message.createdAt ?? new Date().toISOString(),
+      metadata: message.metadata,
+    }));
 }
 
 function sendJson(socket: WebSocket, message: OutboundMessage): void {
@@ -139,11 +163,35 @@ export async function registerChatRoutes(app: FastifyInstance, config: Env) {
       }
 
       if (!isAgentConfigured(config.CURSOR_API_KEY)) {
-        sendJson(socket, {
-          type: "error",
-          message: AGENT_NOT_CONFIGURED_MESSAGE,
+        const bootstrap = await createOrchestratorRunner({
+          repos: app.repositories,
+          apiKey: "",
+          logger: {
+            info: (payload, msg) => app.log.info(payload, msg),
+            error: (payload, msg) => app.log.error(payload, msg),
+          },
+        }).bootstrapSession(assessmentId, userId);
+
+        const state = await loadAssessmentState(app.repositories, assessmentId, {
+          includeMessages: true,
         });
-        socket.close(4503, "Agent unavailable");
+
+        sendJson(socket, {
+          type: "connected",
+          phase: bootstrap.phase,
+          status: state?.status ?? "IN_PROGRESS",
+          agentAvailable: false,
+          messages: mapVisibleMessages(state?.messages ?? []),
+        });
+
+        socket.on("message", (raw: Buffer | ArrayBuffer | Buffer[]) => {
+          sendJson(socket, {
+            type: "assistant_done",
+            content: AGENT_NOT_CONFIGURED_MESSAGE,
+            phase: bootstrap.phase,
+            phaseTransitioned: false,
+          });
+        });
         return;
       }
 
@@ -168,15 +216,8 @@ export async function registerChatRoutes(app: FastifyInstance, config: Env) {
         phase: bootstrap.phase,
         status: state?.status ?? "IN_PROGRESS",
         agentId: bootstrap.agentId,
-        messages:
-          state?.messages?.map((message) => ({
-            id: message.id,
-            role: message.role,
-            content: message.content,
-            phase: message.phase,
-            createdAt: message.createdAt ?? new Date().toISOString(),
-            metadata: message.metadata,
-          })) ?? [],
+        agentAvailable: true,
+        messages: mapVisibleMessages(state?.messages ?? []),
       });
 
       socket.on("message", (raw: Buffer | ArrayBuffer | Buffer[]) => {
@@ -238,6 +279,16 @@ async function handleClientMessage(
         type: "phase_transition",
         from: result.previousPhase,
         to: result.phase,
+      });
+    }
+
+    if (result.followUpAssistantText) {
+      sendJson(socket, {
+        type: "assistant_done",
+        content: result.followUpAssistantText,
+        phase: result.phase,
+        runId: result.runId,
+        phaseTransitioned: false,
       });
     }
 

@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
+import { APP_NAME } from "../constants/branding";
 import { useAuth } from "../context/AuthContext";
 
 export function Layout() {
@@ -9,7 +10,7 @@ export function Layout() {
       <header className="app-header">
         <div className="header-inner">
           <NavLink to="/" className="brand">
-            StrategyCoach
+            {APP_NAME}
           </NavLink>
           <nav className="main-nav" aria-label="Main">
             <NavLink to="/" className="nav-link" end>

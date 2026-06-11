@@ -39,6 +39,8 @@ export interface CoachingTurnInput {
   agentId?: string;
   /** Prior-quarter hints block from learning-context (Integration injects). */
   learningContextBlock?: string;
+  /** System-triggered first message for a phase; user message is not saved to chat. */
+  openingTurn?: boolean;
 }
 
 export interface CoachingTurnResult {

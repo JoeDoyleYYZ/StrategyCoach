@@ -112,4 +112,13 @@ export class AssessmentRepository {
       .limit(1);
     return row;
   }
+
+  async delete(id: string): Promise<boolean> {
+    const db = getDb();
+    const deleted = await db
+      .delete(assessments)
+      .where(eq(assessments.id, id))
+      .returning({ id: assessments.id });
+    return deleted.length > 0;
+  }
 }

@@ -7,6 +7,7 @@ import type {
 } from "@strategy-coach/shared";
 import { api } from "../api/client";
 import { MatrixChart } from "./MatrixChart";
+import { RecommendationsTable } from "./RecommendationsTable";
 
 interface AssessmentReviewViewProps {
   assessmentId: string;
@@ -101,6 +102,7 @@ export function AssessmentReviewView({
         {adjustError && <p className="form-error">{adjustError}</p>}
         <MatrixChart
           payload={matrixPayload}
+          size="large"
           draggable
           onPointMove={(taskId, x, y) => void handlePointMove(taskId, x, y)}
         />
@@ -126,20 +128,7 @@ export function AssessmentReviewView({
 
       <section className="page-card review-section">
         <h2>Recommendations ({recommendations.length})</h2>
-        {recommendations.length === 0 ? (
-          <p className="empty-state">No recommendations recorded.</p>
-        ) : (
-          <ul className="review-rec-list">
-            {recommendations.map((rec) => (
-              <li key={rec.id} className="review-rec-card">
-                <span className={`rec-type rec-type-${rec.type}`}>
-                  {rec.type}
-                </span>
-                <p>{rec.body}</p>
-              </li>
-            ))}
-          </ul>
-        )}
+        <RecommendationsTable recommendations={recommendations} tasks={assessment.tasks} />
       </section>
 
       <section className="page-card review-section">

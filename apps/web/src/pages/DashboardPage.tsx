@@ -11,6 +11,7 @@ export function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [quarterLabel, setQuarterLabel] = useState(currentQuarterLabel());
 
   const loadAssessments = useCallback(async () => {
@@ -41,6 +42,19 @@ export function DashboardPage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to create assessment");
       setCreating(false);
+    }
+  }
+
+  async function handleDelete(id: string) {
+    setDeletingId(id);
+    setError(null);
+    try {
+      await api.deleteAssessment(id);
+      setAssessments((prev) => prev.filter((a) => a.id !== id));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to delete session");
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -106,6 +120,8 @@ export function DashboardPage() {
           <AssessmentHistoryList
             assessments={assessments}
             resumeHref={(id) => `/assessment/${id}`}
+            onDelete={handleDelete}
+            deletingId={deletingId}
           />
         )}
       </section>

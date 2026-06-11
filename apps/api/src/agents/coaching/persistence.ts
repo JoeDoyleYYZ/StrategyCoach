@@ -14,6 +14,7 @@ import type {
   TaskCollectionOutput,
   TaskScoringOutput,
 } from "./schemas.js";
+import { normalizeTaskTitle, resolveTaskRow } from "./task-match.js";
 
 export async function persistUserName(
   repos: Repositories,
@@ -66,18 +67,26 @@ export async function persistTaskCollection(
   output: TaskCollectionOutput,
   existingTasks: TaskRecord[],
 ): Promise<TaskRecord[]> {
-  const existingById = new Map(existingTasks.map((task) => [task.id, task]));
-  const persisted: TaskRecord[] = [];
+  let rows = await repos.tasks.listByAssessment(assessmentId);
+  const existingById = new Map(rows.map((task) => [task.id, task]));
+  const existingByTitle = new Map(
+    rows.map((task) => [normalizeTaskTitle(task.title), task]),
+  );
 
   for (const draft of output.tasks) {
-    const existing = existingById.get(draft.id);
+    const byId = draft.id ? existingById.get(draft.id) : undefined;
+    const byTitle = existingByTitle.get(normalizeTaskTitle(draft.title));
+    const existing = byId ?? byTitle;
+
     if (existing) {
-      const updated = await repos.tasks.update(draft.id, {
+      const updated = await repos.tasks.update(existing.id, {
         title: draft.title,
         description: draft.description,
       });
       if (updated) {
-        persisted.push(mapDbTaskToRecord(updated));
+        const record = mapDbTaskToRecord(updated);
+        existingById.set(existing.id, record);
+        existingByTitle.set(normalizeTaskTitle(record.title), updated);
       }
       continue;
     }
@@ -88,32 +97,38 @@ export async function persistTaskCollection(
       description: draft.description,
       source: draft.source,
     });
-    persisted.push(mapDbTaskToRecord(created));
+    existingById.set(created.id, mapDbTaskToRecord(created));
+    existingByTitle.set(normalizeTaskTitle(created.title), created);
   }
 
-  return persisted;
+  rows = await repos.tasks.listByAssessment(assessmentId);
+  return rows.map(mapDbTaskToRecord);
 }
 
 export async function persistTaskScoring(
   repos: Repositories,
+  assessmentId: string,
   output: TaskScoringOutput,
 ): Promise<TaskRecord[]> {
-  const persisted: TaskRecord[] = [];
+  const rows = await repos.tasks.listByAssessment(assessmentId);
 
   for (const task of output.tasks) {
-    const updated = await repos.tasks.update(task.id, {
+    const target = resolveTaskRow(rows, task);
+    if (!target) {
+      continue;
+    }
+
+    await repos.tasks.update(target.id, {
       title: task.title,
       description: task.description,
       horizon: task.horizon,
       strategicness: task.strategicness,
       relevance: task.relevance,
     });
-    if (updated) {
-      persisted.push(mapDbTaskToRecord(updated));
-    }
   }
 
-  return persisted;
+  const allRows = await repos.tasks.listByAssessment(assessmentId);
+  return allRows.map(mapDbTaskToRecord);
 }
 
 export function mergeContextUpdate(
@@ -149,15 +164,26 @@ function mapDbTaskToRecord(task: {
   strategicness: string | null;
   relevance: string | null;
 }): TaskRecord {
-  return {
+  const record: TaskRecord = {
     id: task.id,
     title: task.title,
     description: task.description ?? undefined,
     source: task.source,
-    horizon: task.horizon ?? "medium",
-    strategicness: task.strategicness ? Number(task.strategicness) : 0,
-    relevance: task.relevance ? Number(task.relevance) : 0,
   };
+
+  if (task.horizon) {
+    record.horizon = task.horizon;
+  }
+
+  if (task.strategicness) {
+    record.strategicness = Number(task.strategicness);
+  }
+
+  if (task.relevance) {
+    record.relevance = Number(task.relevance);
+  }
+
+  return record;
 }
 
 export { mapDbTaskToRecord };

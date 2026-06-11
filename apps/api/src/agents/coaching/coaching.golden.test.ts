@@ -104,14 +104,16 @@ function createMockRepos(): Repositories {
         tasks.set(id, updated);
         return updated;
       }),
-      listByAssessment: vi.fn(),
+      listByAssessment: vi.fn().mockImplementation(async (id: string) =>
+        Array.from(tasks.values()).filter((task) => task.assessmentId === id),
+      ),
       getById: vi.fn(),
       delete: vi.fn(),
       updateMatrixCoords: vi.fn(),
     },
     chatMessages: {
       append: vi.fn().mockResolvedValue({ id: crypto.randomUUID() }),
-      listByAssessment: vi.fn(),
+      listByAssessment: vi.fn().mockResolvedValue([]),
     },
     matrixAdjustments: { append: vi.fn() },
     recommendations: { create: vi.fn(), listByAssessment: vi.fn() },
@@ -220,6 +222,39 @@ describe("IC engineer golden scenario", () => {
         }
       }
     }
+  });
+
+  it("keeps collecting tasks until readyToAdvance is true", async () => {
+    const repos = createMockRepos();
+    const llmClient: LlmClient = {
+      send: vi.fn().mockImplementation(async () => ({
+        text: `Got one task so far.\n\n\`\`\`json\n{"tasks":[{"title":"Ship API v2","source":"manual"}],"readyToAdvance":false}\n\`\`\``,
+        runId: "run-partial",
+        agentId: "agent-fixture",
+      })),
+    };
+
+    const runner = new CoachingRunner({
+      repos,
+      apiKey: "test-key",
+      llmClient,
+    });
+
+    const result = await runner.runTurn({
+      assessmentId: "11111111-1111-4111-8111-111111111111",
+      userId: "22222222-2222-4222-8222-222222222222",
+      phase: "TASK_COLLECTION",
+      userMessage: "I'm working on API v2 migration",
+      context: { userName: "Alex", role: "Engineer", seniorityLevel: "senior_ic" },
+      tasks: [],
+    });
+
+    expect(result.phaseComplete).toBe(false);
+    expect(result.structuredOutput).toMatchObject({
+      readyToAdvance: false,
+      tasks: [{ title: "Ship API v2", source: "manual" }],
+    });
+    expect(repos.tasks.create).toHaveBeenCalled();
   });
 
   it("runs fixture transcript with mocked LLM through all interview phases", async () => {

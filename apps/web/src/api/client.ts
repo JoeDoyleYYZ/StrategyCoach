@@ -55,6 +55,7 @@ export interface CreateTaskInput {
   title: string;
   description?: string;
   source?: TaskRecord["source"];
+  horizon: TaskRecord["horizon"];
 }
 
 export interface UpdateTaskInput {
@@ -95,14 +96,19 @@ export function clearDevUserId(): void {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const devUserId = getDevUserId();
+  const hasBody = init?.body != null && init.body !== "";
+  const headers = new Headers(init?.headers);
+  if (devUserId) {
+    headers.set("X-Dev-User-Id", devUserId);
+  }
+  if (hasBody && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
   const response = await fetch(`${API_BASE}${path}`, {
     credentials: "include",
     ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(devUserId ? { "X-Dev-User-Id": devUserId } : {}),
-      ...init?.headers,
-    },
+    headers,
   });
 
   if (!response.ok) {
@@ -118,8 +124,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function getWebSocketUrl(assessmentId: string): string {
-  const base = API_BASE.replace(/^http/, "ws");
-  return `${base}/assessments/${assessmentId}/chat`;
+  const devUserId = getDevUserId();
+  const query = devUserId ? `?devUserId=${encodeURIComponent(devUserId)}` : "";
+
+  // Prefer the Vite dev proxy so WebSocket and REST share the same origin.
+  if (import.meta.env.DEV && API_BASE.startsWith("/")) {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    return `${protocol}//${window.location.host}${API_BASE}/assessments/${assessmentId}/chat${query}`;
+  }
+
+  const wsBase = API_BASE.replace(/^https/, "wss").replace(/^http/, "ws");
+  return `${wsBase}/assessments/${assessmentId}/chat${query}`;
 }
 
 export const api = {
@@ -157,6 +172,9 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(data),
     }),
+
+  deleteAssessment: (id: string) =>
+    request<void>(`/assessments/${id}`, { method: "DELETE" }),
 
   createTask: (assessmentId: string, data: CreateTaskInput) =>
     request<TaskRecord>(`/assessments/${assessmentId}/tasks`, {

@@ -6,6 +6,8 @@ interface AssessmentHistoryListProps {
   assessments: AssessmentSummary[];
   resumeHref: (id: string) => string;
   emptyMessage?: string;
+  onDelete?: (id: string) => void | Promise<void>;
+  deletingId?: string | null;
 }
 
 function formatDate(iso?: string | null): string {
@@ -21,6 +23,8 @@ export function AssessmentHistoryList({
   assessments,
   resumeHref,
   emptyMessage = "No assessments yet. Start your first quarter from the dashboard.",
+  onDelete,
+  deletingId = null,
 }: AssessmentHistoryListProps) {
   if (assessments.length === 0) {
     return <p className="empty-state">{emptyMessage}</p>;
@@ -49,6 +53,24 @@ export function AssessmentHistoryList({
               <Link to={resumeHref(a.id)} className="btn btn-sm btn-secondary">
                 Review
               </Link>
+            )}
+            {onDelete && (
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                disabled={deletingId === a.id}
+                onClick={() => {
+                  const label = a.quarterLabel;
+                  const confirmed = window.confirm(
+                    `Delete the ${label} coaching session? This cannot be undone.`,
+                  );
+                  if (confirmed) {
+                    void onDelete(a.id);
+                  }
+                }}
+              >
+                {deletingId === a.id ? "Deleting…" : "Delete"}
+              </button>
             )}
           </div>
         </li>

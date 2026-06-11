@@ -19,9 +19,9 @@ export const TaskRecordSchema = z.object({
   title: z.string().min(1),
   description: z.string().optional(),
   source: TaskSourceSchema,
-  horizon: TaskHorizonSchema,
-  strategicness: z.number().min(0).max(1),
-  relevance: z.number().min(0).max(1),
+  horizon: TaskHorizonSchema.optional(),
+  strategicness: z.number().min(0).max(1).optional(),
+  relevance: z.number().min(0).max(1).optional(),
   notes: z.string().optional(),
 });
 

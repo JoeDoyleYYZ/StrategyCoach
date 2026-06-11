@@ -5,10 +5,19 @@ import type {
   Recommendation,
   TaskRecord,
 } from "@strategy-coach/shared";
+import {
+  isUserVisibleChatMessage,
+  NAME_CAPTURE_GREETING_MESSAGE,
+} from "@strategy-coach/shared";
 import { runAggregator } from "../aggregator/index.js";
 import { getNextInterviewPhase } from "../coaching/handlers.js";
+import { PHASE_OPENING_USER_MESSAGE } from "../coaching/phase-opening.js";
 import { createCoachingRunner, type CoachingRunner } from "../coaching/runner.js";
-import type { CoachingInterviewPhase, LlmClient } from "../coaching/types.js";
+import {
+  isCoachingInterviewPhase,
+  type CoachingInterviewPhase,
+  type LlmClient,
+} from "../coaching/types.js";
 import {
   createFeedbackRunner,
   mapDbRecommendation,
@@ -21,10 +30,10 @@ import {
   type OutcomeDiscussionOutput,
 } from "../feedback/index.js";
 import { RecommendationsOutputSchema as FeedbackRecommendationsOutputSchema } from "../feedback/schemas.js";
-import { createGraphingRunner, type GraphingRunner } from "../graphing/runner.js";
+import type { GraphingRunner } from "../graphing/runner.js";
 import type { Repositories } from "../../repositories/index.js";
 import { buildLearningContext } from "../../services/learning-context.js";
-import { buildMatrixPayload, dbTaskToRecord } from "../../services/matrix.js";
+import { buildMatrixPayload, dbTaskToRecord, syncAssessmentMatrix } from "../../services/matrix.js";
 import { PROMPT_VERSION, buildPostInterviewRunPrompt } from "./prompt.js";
 import { MatrixReviewOutputSchema, RecommendationsOutputSchema } from "./schemas.js";
 import {
@@ -37,6 +46,7 @@ import { extractJsonCandidate } from "../coaching/extract-json.js";
 
 export interface OrchestratorLogger {
   info(payload: Record<string, unknown>, message: string): void;
+  warn?(payload: Record<string, unknown>, message: string): void;
   error(payload: Record<string, unknown>, message: string): void;
 }
 
@@ -63,6 +73,8 @@ export interface HandleUserMessageInput {
 
 export interface OrchestratorTurnResult {
   assistantText: string;
+  /** Proactive opening message for the phase we just entered (second chat bubble). */
+  followUpAssistantText?: string;
   phase: AssessmentPhase;
   previousPhase?: AssessmentPhase;
   phaseTransitioned: boolean;
@@ -102,6 +114,21 @@ export class OrchestratorRunner {
     if (assessment.currentPhase === "NOT_STARTED") {
       await this.deps.repos.assessments.updatePhase(assessmentId, "NAME_CAPTURE");
       await this.deps.repos.assessments.updateStatus(assessmentId, "IN_PROGRESS");
+
+      const existingMessages =
+        await this.deps.repos.chatMessages.listByAssessment(assessmentId);
+      const hasConversation = existingMessages.some((message) =>
+        isUserVisibleChatMessage(message.role),
+      );
+      if (!hasConversation) {
+        await this.deps.repos.chatMessages.append({
+          assessmentId,
+          role: "assistant",
+          content: NAME_CAPTURE_GREETING_MESSAGE,
+          phase: "NAME_CAPTURE",
+        });
+      }
+
       this.logger.info(
         { assessmentId, phase: "NAME_CAPTURE" },
         "orchestrator session started",
@@ -277,19 +304,42 @@ export class OrchestratorRunner {
     let phaseTransitioned = false;
     let matrix: MatrixPayload | undefined;
 
+    if (params.phase === "TASK_SCORING") {
+      matrix = await syncAssessmentMatrix(this.deps.repos, params.assessmentId);
+    }
+
     if (turn.phaseComplete) {
-      const validation = validatePhaseComplete(params.phase, params.context, params.tasks);
+      const freshState = await this.loadInterviewState(params.assessmentId);
+      const validation = validatePhaseComplete(
+        params.phase,
+        freshState.context,
+        freshState.tasks,
+      );
       if (!validation.ok) {
-        throw Object.assign(new Error(validation.reason ?? "Phase validation failed"), {
-          statusCode: 422,
-        });
+        this.logger.warn?.(
+          { assessmentId: params.assessmentId, phase: params.phase, reason: validation.reason },
+          "phase advance blocked — staying in current phase",
+        );
+        const blockedHint =
+          params.phase === "TASK_SCORING"
+            ? "\n\nBefore we move to matrix review, I still need scores for every task — which ones should we tackle next?"
+            : "";
+        return {
+          assistantText: `${turn.assistantText}${blockedHint}`,
+          phase: params.phase,
+          phaseTransitioned: false,
+          runId: turn.runId,
+          agentId: turn.agentId,
+          promptVersion: turn.promptVersion,
+          matrix,
+        };
       }
 
       if (requiresGraphingHandoff(params.phase)) {
         matrix = await this.runGraphingHandoff(
           params.assessmentId,
-          params.context,
-          params.tasks,
+          freshState.context,
+          freshState.tasks,
           turn.agentId,
         );
         phase = "MATRIX_REVIEW";
@@ -306,8 +356,26 @@ export class OrchestratorRunner {
       }
     }
 
+    let followUpAssistantText: string | undefined;
+    if (phaseTransitioned && isCoachingInterviewPhase(phase)) {
+      const openingState = await this.loadInterviewState(params.assessmentId);
+      const openingTurn = await coachingRunner.runTurn({
+        assessmentId: params.assessmentId,
+        userId: params.userId,
+        phase,
+        userMessage: PHASE_OPENING_USER_MESSAGE,
+        context: openingState.context,
+        tasks: openingState.tasks,
+        agentId: turn.agentId,
+        learningContextBlock: learningContext.promptBlock || undefined,
+        openingTurn: true,
+      });
+      followUpAssistantText = openingTurn.assistantText;
+    }
+
     return {
       assistantText: turn.assistantText,
+      followUpAssistantText,
       phase,
       previousPhase: phaseTransitioned ? params.phase : undefined,
       phaseTransitioned,
@@ -431,45 +499,20 @@ export class OrchestratorRunner {
 
   private async runGraphingHandoff(
     assessmentId: string,
-    context: AssessmentContext,
-    tasks: TaskRecord[],
-    agentId?: string,
+    _context: AssessmentContext,
+    _tasks: TaskRecord[],
+    _agentId?: string,
   ): Promise<MatrixPayload> {
-    const graphingRunner =
-      this.deps.graphingRunner ??
-      createGraphingRunner({ apiKey: this.deps.apiKey });
-
-    const result = await graphingRunner.run({
-      userName: context.userName,
-      tasks,
-      assessmentId,
-      agentId,
-    });
-
-    this.logPhaseRun(assessmentId, "TASK_SCORING", result.runId, result.agentId);
-
-    for (const task of result.validatedTasks) {
-      const plotted = result.matrix.tasks.find((entry) => entry.taskId === task.id);
-      if (plotted) {
-        await this.deps.repos.tasks.updateMatrixCoords(
-          task.id,
-          plotted.x,
-          plotted.y,
-          false,
-        );
-      }
-    }
+    const matrix = await syncAssessmentMatrix(this.deps.repos, assessmentId);
 
     await this.deps.repos.chatMessages.append({
       assessmentId,
       role: "system",
       content: "Matrix generated from scored tasks.",
       phase: "MATRIX_REVIEW",
-      metadata: { promptVersion: result.promptVersion, runId: result.runId },
     });
 
-    const updatedTasks = await this.deps.repos.tasks.listByAssessment(assessmentId);
-    return buildMatrixPayload(updatedTasks);
+    return matrix;
   }
 
   private async runFeedbackTurn(params: {
@@ -615,6 +658,23 @@ export class OrchestratorRunner {
       runId: result.runId,
       agentId: result.agentId,
       promptVersion: result.promptVersion,
+    };
+  }
+
+  private async loadInterviewState(assessmentId: string): Promise<{
+    context: AssessmentContext;
+    tasks: TaskRecord[];
+  }> {
+    const contextRow = await this.deps.repos.assessments.getContext(assessmentId);
+    const taskRows = await this.deps.repos.tasks.listByAssessment(assessmentId);
+    return {
+      context: {
+        userName: contextRow?.userName ?? undefined,
+        role: contextRow?.role ?? undefined,
+        seniorityLevel: contextRow?.seniorityLevel ?? undefined,
+        quarterlyPriorities: contextRow?.quarterlyPriorities ?? undefined,
+      },
+      tasks: taskRows.map(dbTaskToRecord),
     };
   }
 

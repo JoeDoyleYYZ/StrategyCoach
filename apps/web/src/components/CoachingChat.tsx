@@ -1,151 +1,339 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, forwardRef } from "react";
 import type { AssessmentPhase, ChatMessage } from "@strategy-coach/shared";
-import { api, getWebSocketUrl } from "../api/client";
+import {
+  isUserVisibleChatMessage,
+  NAME_CAPTURE_GREETING_MESSAGE,
+} from "@strategy-coach/shared";
+import { getWebSocketUrl } from "../api/client";
 import { formatPhase } from "../utils/phaseLabels";
 
 export type ConnectionStatus =
   | "connecting"
   | "connected"
   | "disconnected"
-  | "polling";
+  | "degraded";
 
 interface CoachingChatProps {
   assessmentId: string;
   currentPhase: AssessmentPhase;
   initialMessages?: ChatMessage[];
+  isActive?: boolean;
   onPhaseChange?: (phase: AssessmentPhase) => void;
+  onMatrixReady?: (matrix: unknown) => void;
 }
+
+export interface CoachingChatHandle {
+  scrollToLatest: () => void;
+}
+
+function scrollMessageListToBottom(list: HTMLDivElement | null): void {
+  if (!list) return;
+  list.scrollTop = list.scrollHeight;
+}
+
+const STREAMING_ID = "assistant-streaming";
 
 const NAME_CAPTURE_GREETING: ChatMessage = {
   id: "welcome-name-capture",
   role: "assistant",
-  content:
-    "Welcome to StrategyCoach. What name would you like me to use throughout our conversation?",
+  content: NAME_CAPTURE_GREETING_MESSAGE,
   phase: "NAME_CAPTURE",
 };
 
-export function CoachingChat({
-  assessmentId,
-  currentPhase,
-  initialMessages = [],
-  onPhaseChange,
-}: CoachingChatProps) {
-  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+function visibleChatMessages(messages: ChatMessage[]): ChatMessage[] {
+  return messages.filter((message) => isUserVisibleChatMessage(message.role));
+}
+
+type ServerEvent =
+  | {
+      type: "connected";
+      phase: AssessmentPhase;
+      messages: Array<{
+        id: string;
+        role: string;
+        content: string;
+        phase: string;
+      }>;
+      agentAvailable?: boolean;
+    }
+  | { type: "token"; text: string }
+  | {
+      type: "assistant_done";
+      content: string;
+      phase: AssessmentPhase;
+      phaseTransitioned: boolean;
+      previousPhase?: AssessmentPhase;
+    }
+  | { type: "phase_transition"; from: AssessmentPhase; to: AssessmentPhase }
+  | { type: "matrix_ready"; matrix: unknown }
+  | { type: "error"; message: string };
+
+function mapServerMessage(message: {
+  id: string;
+  role: string;
+  content: string;
+  phase: string;
+}): ChatMessage {
+  return {
+    id: message.id,
+    role: message.role as ChatMessage["role"],
+    content: message.content,
+    phase: message.phase as AssessmentPhase,
+  };
+}
+
+export const CoachingChat = forwardRef<CoachingChatHandle, CoachingChatProps>(
+  function CoachingChat(
+    {
+      assessmentId,
+      currentPhase,
+      initialMessages = [],
+      isActive = true,
+      onPhaseChange,
+      onMatrixReady,
+    },
+    ref,
+  ) {
+  const [messages, setMessages] = useState<ChatMessage[]>(
+    visibleChatMessages(initialMessages),
+  );
   const [connectionStatus, setConnectionStatus] =
     useState<ConnectionStatus>("connecting");
+  const [agentAvailable, setAgentAvailable] = useState(true);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const endAnchorRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const liveChatRef = useRef(false);
+  const isActiveRef = useRef(isActive);
+  const scrollRetryTimersRef = useRef<number[]>([]);
+
+  isActiveRef.current = isActive;
+
+  const clearScrollRetries = useCallback(() => {
+    for (const timer of scrollRetryTimersRef.current) {
+      window.clearTimeout(timer);
+    }
+    scrollRetryTimersRef.current = [];
+  }, []);
+
+  const scrollToLatest = useCallback((force = false) => {
+    const attempt = () => {
+      if (!force && !isActiveRef.current) return;
+      scrollMessageListToBottom(listRef.current);
+    };
+
+    attempt();
+    requestAnimationFrame(() => {
+      attempt();
+      requestAnimationFrame(attempt);
+    });
+
+    clearScrollRetries();
+    for (const delay of [0, 50, 150, 300]) {
+      scrollRetryTimersRef.current.push(
+        window.setTimeout(attempt, delay),
+      );
+    }
+  }, [clearScrollRetries]);
+
+  useImperativeHandle(
+    ref,
+    () => ({ scrollToLatest: () => scrollToLatest(true) }),
+    [scrollToLatest],
+  );
 
   useEffect(() => {
-    setMessages(initialMessages);
+    if (liveChatRef.current) return;
+    setMessages(visibleChatMessages(initialMessages));
   }, [initialMessages]);
 
   useEffect(() => {
-    if (messages.length === 0 && currentPhase === "NAME_CAPTURE") {
+    if (visibleChatMessages(messages).length === 0 && currentPhase === "NAME_CAPTURE") {
       setMessages([NAME_CAPTURE_GREETING]);
     }
-  }, [messages.length, currentPhase]);
+  }, [messages, currentPhase]);
+
+  useLayoutEffect(() => {
+    if (!isActive) {
+      clearScrollRetries();
+      return;
+    }
+
+    scrollToLatest(true);
+
+    const list = listRef.current;
+    if (!list) return;
+
+    const observer = new ResizeObserver(() => {
+      scrollMessageListToBottom(list);
+    });
+    observer.observe(list);
+
+    return () => {
+      observer.disconnect();
+      clearScrollRetries();
+    };
+  }, [isActive, messages, scrollToLatest, clearScrollRetries]);
 
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages]);
+    return () => clearScrollRetries();
+  }, [clearScrollRetries]);
 
-  const pollMessages = useCallback(async () => {
-    try {
-      const state = await api.getAssessment(assessmentId);
-      if (state.messages?.length) {
-        setMessages(state.messages);
+  const handleServerEvent = useCallback(
+    (data: ServerEvent) => {
+      switch (data.type) {
+        case "connected": {
+          liveChatRef.current = true;
+          setConnectionStatus(data.agentAvailable === false ? "degraded" : "connected");
+          setAgentAvailable(data.agentAvailable !== false);
+          const visible = data.messages
+            .filter((message) => isUserVisibleChatMessage(message.role))
+            .map(mapServerMessage);
+          if (visible.length > 0) {
+            setMessages(visible);
+          } else if (data.phase === "NAME_CAPTURE") {
+            setMessages([NAME_CAPTURE_GREETING]);
+          }
+          if (data.phase !== currentPhase) {
+            onPhaseChange?.(data.phase);
+          }
+          break;
+        }
+        case "token": {
+          setMessages((prev) => {
+            const last = prev[prev.length - 1];
+            if (last?.id === STREAMING_ID && last.role === "assistant") {
+              return [
+                ...prev.slice(0, -1),
+                { ...last, content: last.content + data.text },
+              ];
+            }
+            return [
+              ...prev,
+              {
+                id: STREAMING_ID,
+                role: "assistant",
+                content: data.text,
+                phase: currentPhase,
+              },
+            ];
+          });
+          break;
+        }
+        case "assistant_done": {
+          setMessages((prev) => {
+            const withoutStreaming = prev.filter((m) => m.id !== STREAMING_ID);
+            return [
+              ...withoutStreaming,
+              {
+                id: crypto.randomUUID(),
+                role: "assistant",
+                content: data.content,
+                phase: data.phase,
+              },
+            ];
+          });
+          onPhaseChange?.(data.phase);
+          break;
+        }
+        case "phase_transition": {
+          onPhaseChange?.(data.to);
+          break;
+        }
+        case "matrix_ready": {
+          onMatrixReady?.(data.matrix);
+          break;
+        }
+        case "error": {
+          setAgentAvailable(false);
+          setConnectionStatus("degraded");
+          setMessages((prev) => [
+            ...prev.filter((m) => m.id !== STREAMING_ID),
+            {
+              id: crypto.randomUUID(),
+              role: "system",
+              content: data.message,
+              phase: currentPhase,
+            },
+          ]);
+          break;
+        }
+        default:
+          break;
       }
-      if (state.currentPhase !== currentPhase) {
-        onPhaseChange?.(state.currentPhase);
-      }
-    } catch {
-      /* polling fallback — API may not be ready */
-    }
-  }, [assessmentId, currentPhase, onPhaseChange]);
+    },
+    [currentPhase, onMatrixReady, onPhaseChange],
+  );
 
   useEffect(() => {
     let cancelled = false;
-    let pollTimer: ReturnType<typeof setInterval> | undefined;
-    let wasConnected = false;
-
-    function startPolling() {
-      setConnectionStatus("polling");
-      void pollMessages();
-      pollTimer = setInterval(pollMessages, 5000);
-    }
+    let connectTimer: ReturnType<typeof setTimeout> | undefined;
 
     setConnectionStatus("connecting");
 
-    try {
-      const ws = new WebSocket(getWebSocketUrl(assessmentId));
-      wsRef.current = ws;
+    const ws = new WebSocket(getWebSocketUrl(assessmentId));
+    wsRef.current = ws;
 
-      ws.onopen = () => {
+    connectTimer = setTimeout(() => {
+      if (!cancelled && ws.readyState !== WebSocket.OPEN) {
+        setConnectionStatus("degraded");
+        setAgentAvailable(false);
+        setMessages((prev) => {
+          if (prev.some((m) => m.role === "system")) return prev;
+          return [
+            ...prev,
+            {
+              id: crypto.randomUUID(),
+              role: "system",
+              content:
+                "Could not connect to the coaching session. Check that the API is running and refresh the page.",
+              phase: currentPhase,
+            },
+          ];
+        });
+      }
+    }, 10_000);
+
+    ws.onopen = () => {
+      if (!cancelled) {
+        clearTimeout(connectTimer);
+      }
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data as string) as ServerEvent;
         if (!cancelled) {
-          wasConnected = true;
-          setConnectionStatus("connected");
+          handleServerEvent(data);
         }
-      };
+      } catch {
+        /* ignore malformed frames */
+      }
+    };
 
-      ws.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data as string) as {
-            type?: string;
-            message?: ChatMessage;
-            phase?: AssessmentPhase;
-            token?: string;
-          };
+    ws.onerror = () => {
+      if (!cancelled && ws.readyState !== WebSocket.OPEN) {
+        setConnectionStatus("degraded");
+      }
+    };
 
-          if (data.type === "message" && data.message) {
-            setMessages((prev) => {
-              const exists = prev.some((m) => m.id === data.message!.id);
-              return exists ? prev : [...prev, data.message!];
-            });
-          } else if (data.type === "phase" && data.phase) {
-            onPhaseChange?.(data.phase);
-          } else if (data.type === "token" && data.token) {
-            setMessages((prev) => {
-              const last = prev[prev.length - 1];
-              if (last?.role === "assistant") {
-                return [
-                  ...prev.slice(0, -1),
-                  { ...last, content: last.content + data.token },
-                ];
-              }
-              return prev;
-            });
-          }
-        } catch {
-          /* ignore malformed frames */
-        }
-      };
-
-      ws.onerror = () => {
-        if (!cancelled && !wasConnected) startPolling();
-      };
-
-      ws.onclose = () => {
-        if (cancelled) return;
-        if (wasConnected) {
-          setConnectionStatus("disconnected");
-        } else {
-          startPolling();
-        }
-      };
-    } catch {
-      startPolling();
-    }
+    ws.onclose = () => {
+      if (cancelled) return;
+      clearTimeout(connectTimer);
+      setConnectionStatus((prev) =>
+        prev === "connected" ? "disconnected" : prev === "connecting" ? "degraded" : prev,
+      );
+    };
 
     return () => {
       cancelled = true;
-      if (pollTimer) clearInterval(pollTimer);
-      wsRef.current?.close();
+      clearTimeout(connectTimer);
+      ws.close();
       wsRef.current = null;
     };
-  }, [assessmentId, pollMessages, onPhaseChange]);
+  }, [assessmentId, currentPhase, handleServerEvent]);
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
@@ -165,9 +353,18 @@ export function CoachingChat({
 
     try {
       if (wsRef.current?.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify({ type: "user_message", content: text }));
-      } else {
-        await pollMessages();
+        wsRef.current.send(JSON.stringify({ type: "message", content: text }));
+      } else if (!agentAvailable) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: crypto.randomUUID(),
+            role: "system",
+            content:
+              "Coaching is unavailable right now. You can still add tasks manually in the panel on the right.",
+            phase: currentPhase,
+          },
+        ]);
       }
     } finally {
       setSending(false);
@@ -178,8 +375,10 @@ export function CoachingChat({
     connecting: "Connecting…",
     connected: "Live",
     disconnected: "Disconnected",
-    polling: "REST fallback",
+    degraded: "Coaching unavailable",
   };
+
+  const inputDisabled = connectionStatus === "connecting";
 
   return (
     <div className="coaching-chat">
@@ -190,27 +389,30 @@ export function CoachingChat({
         </div>
         <span
           className={`connection-status connection-${connectionStatus}`}
-          title="WebSocket wiring completes in Integration Wave 3"
+          title={
+            connectionStatus === "degraded"
+              ? "Set CURSOR_API_KEY on the API server to enable AI coaching"
+              : undefined
+          }
         >
           {statusLabel[connectionStatus]}
         </span>
       </div>
 
-      <div className="message-list" ref={listRef}>
+      <div className="message-list" ref={listRef} role="log" aria-live="polite">
         {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={`message message-${msg.role}`}
-          >
+          <div key={msg.id} className={`message message-${msg.role}`}>
             <span className="message-role">
               {msg.role === "user" ? "You" : msg.role === "assistant" ? "Coach" : "System"}
             </span>
             <p>{msg.content}</p>
           </div>
         ))}
-        {connectionStatus === "connecting" && messages.length === 0 && (
+        {connectionStatus === "connecting" &&
+          visibleChatMessages(messages).length <= 1 && (
           <p className="connecting-placeholder">Connecting to coaching session…</p>
         )}
+        <div ref={endAnchorRef} className="message-list-end" aria-hidden="true" />
       </div>
 
       <form className="message-input-form" onSubmit={handleSend}>
@@ -221,18 +423,20 @@ export function CoachingChat({
           placeholder={
             currentPhase === "NAME_CAPTURE"
               ? "Enter the name you'd like the coach to use…"
-              : "Type your message…"
+              : agentAvailable
+                ? "Type your message…"
+                : "Coaching unavailable — add tasks manually on the right"
           }
-          disabled={connectionStatus === "connecting"}
+          disabled={inputDisabled}
         />
         <button
           type="submit"
           className="btn btn-primary"
-          disabled={!input.trim() || sending || connectionStatus === "connecting"}
+          disabled={!input.trim() || sending || inputDisabled}
         >
           Send
         </button>
       </form>
     </div>
   );
-}
+});

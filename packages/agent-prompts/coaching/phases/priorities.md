@@ -8,20 +8,25 @@ Capture what the business cares about this quarter — the OKR substitute for MV
 
 > "{{userName}}, what are the top priorities your organization is focused on this quarter?"
 
-## Instructions
+## Instructions (multi-turn)
 
 1. Ask for 2–5 quarterly priorities in the user's own words.
 2. Probe for clarity: "Which of these would you say is most critical?"
-3. Reflect back the list for confirmation.
+3. Reflect back the list and ask {{userName}} to confirm before advancing.
 
-## Output
+## When to advance
+
+Set `readyToAdvance: true` only after {{userName}} confirms the priority list is accurate.
+
+## JSON output (every turn)
 
 ```json
 {
   "quarterlyPriorities": [
     "Ship platform migration by end of Q2",
     "Reduce operational toil by 30%"
-  ]
+  ],
+  "readyToAdvance": false
 }
 ```
 

@@ -201,15 +201,71 @@ export function pixelToNormalized(
   return { x: clamp01(x), y: clamp01(y) };
 }
 
-/** Map a DB task to a shared TaskRecord (defaults for in-progress unscored fields). */
+/** Build matrix payload and optionally persist computed coordinates for non-user-adjusted tasks. */
+export async function syncAssessmentMatrix(
+  repos: {
+    tasks: {
+      listByAssessment(assessmentId: string): Promise<Task[]>;
+      updateMatrixCoords(
+        id: string,
+        matrixX: number,
+        matrixY: number,
+        userAdjusted?: boolean,
+      ): Promise<Task | undefined>;
+    };
+  },
+  assessmentId: string,
+  options: { persistCoords?: boolean } = {},
+): Promise<MatrixPayload> {
+  const persistCoords = options.persistCoords ?? true;
+  let taskRows = await repos.tasks.listByAssessment(assessmentId);
+  const matrix = buildMatrixPayload(taskRows);
+
+  if (persistCoords) {
+    for (const point of matrix.tasks) {
+      const task = taskRows.find((row) => row.id === point.taskId);
+      if (task && !task.userAdjusted) {
+        await repos.tasks.updateMatrixCoords(point.taskId, point.x, point.y, false);
+      }
+    }
+    taskRows = await repos.tasks.listByAssessment(assessmentId);
+    return buildMatrixPayload(taskRows);
+  }
+
+  return matrix;
+}
+
+/** Whether a shared task record has enough scoring data to plot. */
+export function taskRecordIsPlottable(task: TaskRecord): boolean {
+  return (
+    task.horizon != null &&
+    task.strategicness !== undefined &&
+    task.relevance !== undefined
+  );
+}
+
+/** Map a DB task to a shared TaskRecord (omit unset scoring fields). */
 export function dbTaskToRecord(task: Task): TaskRecord {
-  return {
+  const record: TaskRecord = {
     id: task.id,
     title: task.title,
     description: task.description ?? undefined,
     source: task.source,
-    horizon: task.horizon ?? "medium",
-    strategicness: parseNumeric(task.strategicness) ?? 0,
-    relevance: parseNumeric(task.relevance) ?? 0,
   };
+
+  if (task.horizon) {
+    record.horizon = task.horizon;
+  }
+
+  const strategicness = parseNumeric(task.strategicness);
+  if (strategicness !== null) {
+    record.strategicness = strategicness;
+  }
+
+  const relevance = parseNumeric(task.relevance);
+  if (relevance !== null) {
+    record.relevance = relevance;
+  }
+
+  return record;
 }

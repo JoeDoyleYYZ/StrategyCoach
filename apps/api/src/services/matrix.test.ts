@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { HORIZON_COLORS } from "@strategy-coach/shared";
 import type { Task } from "../db/schema.js";
 import {
@@ -10,6 +10,7 @@ import {
   normalizedToPixel,
   pixelToNormalized,
   resolveTaskCoordinates,
+  syncAssessmentMatrix,
 } from "./matrix.js";
 
 function makeTask(overrides: Partial<Task> & Pick<Task, "id" | "title">): Task {
@@ -161,6 +162,33 @@ describe("matrix service", () => {
         }),
       ];
       expect(buildMatrixPayload(tasks).tasks).toHaveLength(0);
+    });
+  });
+
+  describe("syncAssessmentMatrix", () => {
+    it("perserves computed coordinates for scored tasks", async () => {
+      const task = makeTask({
+        strategicness: "0.8",
+        relevance: "0.6",
+        horizon: "medium",
+      });
+      const updateMatrixCoords = vi.fn().mockResolvedValue(task);
+      const matrix = await syncAssessmentMatrix(
+        {
+          tasks: {
+            listByAssessment: vi.fn().mockResolvedValue([task]),
+            updateMatrixCoords,
+          },
+        },
+        "assessment-1",
+      );
+      expect(matrix.tasks).toHaveLength(1);
+      expect(updateMatrixCoords).toHaveBeenCalledWith(
+        task.id,
+        expect.any(Number),
+        expect.any(Number),
+        false,
+      );
     });
   });
 

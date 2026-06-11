@@ -1,4 +1,5 @@
 import type { AssessmentState } from "@strategy-coach/shared";
+import { isUserVisibleChatMessage } from "@strategy-coach/shared";
 import {
   mapDbOutcome,
   mapDbRecommendation,
@@ -28,7 +29,9 @@ export async function loadAssessmentState(
   const outcomeRows = await repos.outcomeLogs.listByAssessment(assessmentId);
 
   const messages = options.includeMessages
-    ? (await repos.chatMessages.listByAssessment(assessmentId)).map((row) => ({
+    ? (await repos.chatMessages.listByAssessment(assessmentId))
+        .filter((row) => isUserVisibleChatMessage(row.role))
+        .map((row) => ({
         id: row.id,
         role: row.role,
         content: row.content,

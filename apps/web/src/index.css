@@ -407,6 +407,10 @@ textarea:focus {
   grid-column: 2;
   grid-row: 1 / span 2;
   align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
 }
 
 .status-badge {
@@ -436,6 +440,56 @@ textarea:focus {
 
 .assessment-header {
   padding: 1rem 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.assessment-tabs {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.25rem;
+  background: #f0f0f5;
+  border-radius: 8px;
+}
+
+.assessment-tab {
+  border: none;
+  background: transparent;
+  padding: 0.45rem 0.9rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  color: #444;
+}
+
+.assessment-tab--active {
+  background: #fff;
+  color: #1a1a2e;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.matrix-tab-panel {
+  padding: 1.5rem;
+}
+
+.matrix-tab-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.matrix-tab-header h2 {
+  margin: 0;
+}
+
+.matrix-tab-panel .matrix-chart--large {
+  width: 100%;
 }
 
 .assessment-header h1 {
@@ -445,15 +499,54 @@ textarea:focus {
 
 .assessment-grid {
   display: grid;
-  grid-template-columns: 1fr 320px;
+  grid-template-columns: 1fr 360px;
   gap: 1rem;
   align-items: start;
+}
+
+.assessment-interview-panel {
+  min-height: 520px;
+}
+
+.matrix-panel h2 {
+  margin-top: 0;
+  font-size: 1.05rem;
+}
+
+.matrix-chart-empty {
+  padding: 0.5rem 0;
+}
+
+.matrix-chart-empty .empty-state {
+  margin: 0 0 0.75rem;
+  color: #666;
+  font-size: 0.9rem;
 }
 
 @media (max-width: 860px) {
   .assessment-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.assessment-tab-panels {
+  position: relative;
+}
+
+.assessment-tab-panel-slot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(520px, auto);
+}
+
+.assessment-tab-panel-slot > .assessment-tab-panel {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.assessment-tab-panel-slot > .assessment-tab-panel:not(.is-active) {
+  display: none;
 }
 
 .assessment-main {
@@ -533,6 +626,12 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+}
+
+.message-list-end {
+  flex-shrink: 0;
+  height: 1px;
+  width: 100%;
 }
 
 .message {
@@ -663,6 +762,11 @@ textarea:focus {
   height: auto;
 }
 
+.matrix-svg--large {
+  max-width: min(960px, 100%);
+  min-height: 480px;
+}
+
 .axis-label {
   font-size: 11px;
   fill: #666;
@@ -774,8 +878,73 @@ textarea:focus {
   font-size: 0.75rem;
   text-transform: uppercase;
   font-weight: 600;
-  margin-bottom: 0.35rem;
   color: var(--color-primary);
+}
+
+.rec-type-defer {
+  color: #6d4c41;
+}
+
+.rec-type-automate {
+  color: #1565c0;
+}
+
+.rec-type-delegate {
+  color: #7b1fa2;
+}
+
+.rec-type-focus {
+  color: #2e7d32;
+}
+
+.recommendations-table-wrap {
+  overflow-x: auto;
+}
+
+.recommendations-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.925rem;
+}
+
+.recommendations-table th,
+.recommendations-table td {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid #e0e4ef;
+}
+
+.recommendations-table th {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #666;
+  background: #f8f9fc;
+}
+
+.recommendations-table tbody tr:hover {
+  background: #fafbff;
+}
+
+.recommendations-table__task {
+  font-weight: 600;
+  white-space: nowrap;
+  width: 1%;
+}
+
+.recommendations-table__type {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.recommendations-table__body {
+  line-height: 1.5;
+  color: #333;
+}
+
+.recommendations-tab-panel {
+  padding: 1.5rem;
 }
 
 .outcome-status {

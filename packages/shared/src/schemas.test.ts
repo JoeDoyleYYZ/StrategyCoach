@@ -15,6 +15,7 @@ import {
   TaskRecordSchema,
   UserNameSchema,
 } from "./index.js";
+import { isUserVisibleChatMessage } from "./coaching-copy.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const fixturesDir = join(__dirname, "fixtures");
@@ -91,5 +92,13 @@ describe("constants", () => {
   it("defines axis labels", () => {
     expect(AXIS_LABELS.x).toBe("Strategic-ness");
     expect(AXIS_LABELS.y).toBe("Relevance");
+  });
+});
+
+describe("isUserVisibleChatMessage", () => {
+  it("hides internal system messages from chat UI", () => {
+    expect(isUserVisibleChatMessage("system")).toBe(false);
+    expect(isUserVisibleChatMessage("user")).toBe(true);
+    expect(isUserVisibleChatMessage("assistant")).toBe(true);
   });
 });

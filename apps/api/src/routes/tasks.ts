@@ -10,6 +10,7 @@ const CreateTaskSchema = z.object({
   title: z.string().min(1),
   description: z.string().optional(),
   source: TaskSourceSchema.optional(),
+  horizon: TaskHorizonSchema,
 });
 
 const UpdateTaskSchema = z.object({
@@ -43,6 +44,7 @@ export async function registerTaskRoutes(app: FastifyInstance, config: Env) {
         title: body.title,
         description: body.description,
         source: body.source,
+        horizon: body.horizon,
       });
 
       void orchestrator

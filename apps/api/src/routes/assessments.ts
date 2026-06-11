@@ -6,7 +6,6 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAssessmentForUser } from "../middleware/auth.js";
 import { loadAssessmentState } from "../services/assessment-state.js";
-import { buildLearningContext } from "../services/learning-context.js";
 
 const CreateAssessmentSchema = z.object({
   quarterLabel: z.string().min(1).max(20),
@@ -24,20 +23,6 @@ export async function registerAssessmentRoutes(app: FastifyInstance) {
       request.userId,
       body.quarterLabel,
     );
-
-    const learningContext = await buildLearningContext(
-      app.repositories,
-      request.userId,
-    );
-    if (learningContext.promptBlock) {
-      await app.repositories.chatMessages.append({
-        assessmentId: assessment.id,
-        role: "system",
-        content: learningContext.promptBlock,
-        phase: "NOT_STARTED",
-        metadata: { promptVersion: "learning-context" },
-      });
-    }
 
     return {
       id: assessment.id,
@@ -146,6 +131,25 @@ export async function registerAssessmentRoutes(app: FastifyInstance) {
         updatedAt: assessment.updatedAt.toISOString(),
         completedAt: assessment.completedAt?.toISOString() ?? null,
       };
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    "/assessments/:id",
+    async (request, reply) => {
+      await requireAssessmentForUser(
+        app.repositories,
+        request.params.id,
+        request.userId,
+      );
+
+      const deleted = await app.repositories.assessments.delete(request.params.id);
+      if (!deleted) {
+        throw Object.assign(new Error("Assessment not found"), { statusCode: 404 });
+      }
+
+      reply.code(204);
+      return null;
     },
   );
 }

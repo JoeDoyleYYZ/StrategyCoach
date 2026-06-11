@@ -55,21 +55,33 @@ export async function applyPhaseStructuredOutput(
     }
     case "ROLE_CAPTURE": {
       const roleOutput = parsed as RoleCaptureOutput;
-      await persistRole(handlerContext.repos, handlerContext.assessmentId, roleOutput);
+      if (roleOutput.role && roleOutput.seniorityLevel) {
+        await persistRole(handlerContext.repos, handlerContext.assessmentId, roleOutput);
+        return {
+          context: mergeContextUpdate(handlerContext.context, phase, roleOutput),
+          tasks: handlerContext.tasks,
+        };
+      }
       return {
-        context: mergeContextUpdate(handlerContext.context, phase, roleOutput),
+        context: handlerContext.context,
         tasks: handlerContext.tasks,
       };
     }
     case "PRIORITIES_CAPTURE": {
       const prioritiesOutput = parsed as PrioritiesCaptureOutput;
-      await persistPriorities(
-        handlerContext.repos,
-        handlerContext.assessmentId,
-        prioritiesOutput,
-      );
+      if (prioritiesOutput.quarterlyPriorities.length > 0) {
+        await persistPriorities(
+          handlerContext.repos,
+          handlerContext.assessmentId,
+          prioritiesOutput,
+        );
+        return {
+          context: mergeContextUpdate(handlerContext.context, phase, prioritiesOutput),
+          tasks: handlerContext.tasks,
+        };
+      }
       return {
-        context: mergeContextUpdate(handlerContext.context, phase, prioritiesOutput),
+        context: handlerContext.context,
         tasks: handlerContext.tasks,
       };
     }
@@ -88,7 +100,11 @@ export async function applyPhaseStructuredOutput(
     }
     case "TASK_SCORING": {
       const scoringOutput = parsed as TaskScoringOutput;
-      const tasks = await persistTaskScoring(handlerContext.repos, scoringOutput);
+      const tasks = await persistTaskScoring(
+        handlerContext.repos,
+        handlerContext.assessmentId,
+        scoringOutput,
+      );
       return {
         context: handlerContext.context,
         tasks,

@@ -7,6 +7,7 @@ export interface CreateTaskInput {
   title: string;
   description?: string;
   source?: "manual" | "calendar" | "slack" | "email";
+  horizon?: "short" | "medium" | "long" | "very_long";
 }
 
 export interface UpdateTaskInput {
@@ -27,6 +28,7 @@ export class TaskRepository {
         title: input.title,
         description: input.description,
         source: input.source ?? "manual",
+        ...(input.horizon ? { horizon: input.horizon } : {}),
       })
       .returning();
     return row;

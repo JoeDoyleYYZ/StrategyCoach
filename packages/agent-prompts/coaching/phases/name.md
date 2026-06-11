@@ -14,9 +14,11 @@ Obtain and confirm the display name the coach should use throughout the assessme
 
 1. Ask for the user's preferred name (first name or full name).
 2. Confirm spelling if unclear.
-3. Output JSON matching `UserName` schema when name is confirmed.
+3. End with a ```json block containing `{ "userName": "<name>" }` when confirmed.
 
 ## Example output
+
+Great to meet you, Sarah! I'll use Sarah throughout our conversation.
 
 ```json
 { "userName": "Sarah" }
@@ -25,4 +27,5 @@ Obtain and confirm the display name the coach should use throughout the assessme
 ## Rules
 
 - Do not ask about role, tasks, or priorities until name is captured.
+- Do not mention schemas, validation, or JSON in the coaching message — only in the code block.
 - Store name immediately — all subsequent messages use this name.
